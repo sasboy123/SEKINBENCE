@@ -1,0 +1,6 @@
+{
+  "name": "SkinBench — osu! Skin Studio",
+  "description": "Design osu! skins, generate PNG and WAV skin assets, import and remix elements from .osk packs or skin websites, and preview gameplay in real time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
