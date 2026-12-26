@@ -34,42 +34,54 @@ export async function exportOskArchive(
   zip.file('skin.ini', generateSkinIni(config));
   let fileCount = 1;
 
+  const tasks: Array<Promise<void>> = [];
+
   for (const slot of Object.values(assets)) {
     if (!slot.dataUrl) continue;
 
     if (slot.dataUrl.startsWith('data:')) {
       const bytes = dataUrlToBytes(slot.dataUrl);
-      zip.file(slot.filename, bytes);
+      zip.file(slot.filename, bytes, { compression: 'STORE' });
       fileCount++;
 
       if (includeSd && slot.sdFilename !== slot.filename && slot.mimeType.startsWith('image/png')) {
         if (slot.source === 'blank' || (slot.width <= 2 && slot.height <= 2)) {
-          zip.file(slot.sdFilename, bytes);
+          zip.file(slot.sdFilename, bytes, { compression: 'STORE' });
           fileCount++;
         } else {
-          const sdBlob = await downscaleImageDataUrl(slot.dataUrl, 0.5);
-          if (sdBlob) {
-            zip.file(slot.sdFilename, sdBlob);
-            fileCount++;
-          }
+          tasks.push(
+            downscaleImageDataUrl(slot.dataUrl, 0.5).then((sdBlob) => {
+              if (sdBlob) {
+                zip.file(slot.sdFilename, sdBlob, { compression: 'STORE' });
+                fileCount++;
+              }
+            })
+          );
         }
       }
     } else {
       // Static generated asset path (e.g., /src/assets/images/...)
-      try {
-        const res = await fetch(slot.dataUrl);
-        if (res.ok) {
-          const blob = await res.blob();
-          zip.file(slot.filename, blob);
-          fileCount++;
-        }
-      } catch {
-        // skip unreachable background
-      }
+      tasks.push(
+        fetch(slot.dataUrl)
+          .then((res) => (res.ok ? res.blob() : null))
+          .then((blob) => {
+            if (blob) {
+              zip.file(slot.filename, blob, { compression: 'STORE' });
+              fileCount++;
+            }
+          })
+          .catch(() => {
+            // skip unreachable background
+          })
+      );
     }
   }
 
-  const outBlob = await zip.generateAsync({ type: 'blob' });
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
+  }
+
+  const outBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
   const safeName =
     config.name.replace(/[^\w\s.\-()[\]]/g, '').trim().replace(/\s+/g, '_') || 'SkinBench_Skin';
   const filename = `${safeName}.osk`;

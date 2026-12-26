@@ -2,13 +2,41 @@ import type { AssetSlot, SkinConfig } from '../types/skin';
 import { HITSOUND_GROUPS, MUTED_EXTRA_HITSOUND_KEYS, generateHitsoundSet } from './hitsounds';
 import { BACKDROP_ASSETS } from './presets';
 
+const canvasPool = new Map<string, [HTMLCanvasElement, CanvasRenderingContext2D]>();
+
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const key = `${w}x${h}`;
+  let entry = canvasPool.get(key);
+  if (!entry) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    entry = [canvas, ctx];
+    canvasPool.set(key, entry);
+  }
+  const [canvas, ctx] = entry;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = 'transparent';
+  ctx.setLineDash([]);
   ctx.clearRect(0, 0, w, h);
   return [canvas, ctx];
+}
+
+const slotDataUrlCache = new Map<string, string>();
+function cachedDataUrl(cacheKey: string, render: () => string): string {
+  const hit = slotDataUrlCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+  const val = render();
+  if (slotDataUrlCache.size > 240) {
+    const first = slotDataUrlCache.keys().next().value;
+    if (first) slotDataUrlCache.delete(first);
+  }
+  slotDataUrlCache.set(cacheKey, val);
+  return val;
 }
 
 function safeHex(input: string | undefined, fallback = '#FFFFFF'): string {
@@ -698,8 +726,14 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     slots[slot.key] = slot;
   };
 
-  const hitcircleData = renderHitcircle(config);
-  const hitcircleOverlayData = renderHitcircleOverlay(config);
+  const hitcircleData = cachedDataUrl(
+    `hc|${config.hitcircleStyle}|${config.ringThickness}|${config.fillOpacity}`,
+    () => renderHitcircle(config)
+  );
+  const hitcircleOverlayData = cachedDataUrl(
+    `hco|${config.hitcircleStyle}|${config.ringThickness}|${config.overlayOpacity}|${config.overlayColor}`,
+    () => renderHitcircleOverlay(config)
+  );
 
   put({
     key: 'hitcircle',
@@ -753,6 +787,10 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     mimeType: 'image/png',
   });
 
+  const sliderEndData = cachedDataUrl(
+    `sec|${config.showSliderEndCircle}|${config.fillOpacity}|${config.ringThickness}`,
+    () => renderSliderEndCircle(config)
+  );
   put({
     key: 'sliderendcircle',
     filename: 'sliderendcircle@2x.png',
@@ -761,11 +799,15 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: config.showSliderEndCircle ? 256 : 1,
     height: config.showSliderEndCircle ? 256 : 1,
-    dataUrl: renderSliderEndCircle(config),
+    dataUrl: sliderEndData,
     source: config.showSliderEndCircle ? 'generated' : 'blank',
     mimeType: 'image/png',
   });
 
+  const sliderEndOverlayData = cachedDataUrl(
+    `seo|${config.showSliderEndCircle}|${config.overlayOpacity}|${config.overlayColor}|${config.ringThickness}`,
+    () => renderSliderEndOverlay(config)
+  );
   put({
     key: 'sliderendcircleoverlay',
     filename: 'sliderendcircleoverlay@2x.png',
@@ -774,7 +816,7 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: config.showSliderEndCircle ? 256 : 1,
     height: config.showSliderEndCircle ? 256 : 1,
-    dataUrl: renderSliderEndOverlay(config),
+    dataUrl: sliderEndOverlayData,
     source: config.showSliderEndCircle ? 'generated' : 'blank',
     mimeType: 'image/png',
   });
@@ -787,7 +829,7 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: 64,
     height: 64,
-    dataUrl: renderSliderTickDot(config),
+    dataUrl: cachedDataUrl(`ssp|${config.overlayColor}`, () => renderSliderTickDot(config)),
     source: 'generated',
     mimeType: 'image/png',
   });
@@ -800,7 +842,10 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: 256,
     height: 256,
-    dataUrl: renderApproachCircle(config),
+    dataUrl: cachedDataUrl(
+      `app|${config.useComboApproachColor}|${config.approachColor}|${config.ringThickness}`,
+      () => renderApproachCircle(config)
+    ),
     source: 'generated',
     mimeType: 'image/png',
   });
@@ -813,7 +858,9 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: 256,
     height: 256,
-    dataUrl: renderSliderBall(config),
+    dataUrl: cachedDataUrl(`sb0|${config.sliderBallColor}|${config.ringThickness}`, () =>
+      renderSliderBall(config)
+    ),
     source: 'generated',
     mimeType: 'image/png',
   });
@@ -826,7 +873,9 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: 384,
     height: 384,
-    dataUrl: renderSliderFollowCircle(config),
+    dataUrl: cachedDataUrl(`sfc|${config.followCircleColor}`, () =>
+      renderSliderFollowCircle(config)
+    ),
     source: 'generated',
     mimeType: 'image/png',
   });
@@ -839,7 +888,7 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: 256,
     height: 256,
-    dataUrl: renderReverseArrow(config),
+    dataUrl: cachedDataUrl(`ra|${config.overlayColor}`, () => renderReverseArrow(config)),
     source: 'generated',
     mimeType: 'image/png',
   });
@@ -852,7 +901,9 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: 64,
     height: 64,
-    dataUrl: renderFollowPoint(config),
+    dataUrl: cachedDataUrl(`fp|${config.followPointsEnabled}|${config.overlayColor}`, () =>
+      renderFollowPoint(config)
+    ),
     source: config.followPointsEnabled ? 'generated' : 'blank',
     mimeType: 'image/png',
   });
@@ -865,7 +916,10 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'cursor',
     width: 128,
     height: 128,
-    dataUrl: renderCursor(config),
+    dataUrl: cachedDataUrl(
+      `cur|${config.cursorStyle}|${config.cursorColor}|${config.cursorBorderColor}`,
+      () => renderCursor(config)
+    ),
     source: 'generated',
     mimeType: 'image/png',
   });
@@ -891,7 +945,10 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'cursor',
     width: 96,
     height: 96,
-    dataUrl: renderCursorTrail(config),
+    dataUrl: cachedDataUrl(
+      `ct|${config.cursorTrailEnabled}|${config.cursorStyle}|${config.cursorTrailColor}`,
+      () => renderCursorTrail(config)
+    ),
     source: config.cursorTrailEnabled ? 'generated' : 'blank',
     mimeType: 'image/png',
   });
@@ -905,7 +962,10 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
       category: 'numbers',
       width: 160,
       height: 192,
-      dataUrl: renderNumber(d, config),
+      dataUrl: cachedDataUrl(
+        `num|${d}|${config.numberScale}|${config.numberWeight}|${config.numberStroke}`,
+        () => renderNumber(d, config)
+      ),
       source: 'generated',
       mimeType: 'image/png',
     });
@@ -913,8 +973,10 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
 
   const blankPng = createBlankPng();
   const hide300 = Boolean(config.hide300 || config.judgmentStyle === 'blank-300');
-  const hit300Url = hide300 ? blankPng : renderJudgment('300', config);
-  const hit100Url = renderJudgment('100', config);
+  const hit300Url = hide300
+    ? blankPng
+    : cachedDataUrl(`j|300|${config.judgmentStyle}|${hide300}`, () => renderJudgment('300', config));
+  const hit100Url = cachedDataUrl(`j|100|${config.judgmentStyle}`, () => renderJudgment('100', config));
   (['300', '100', '50', 'miss'] as const).forEach((k) => {
     const fileKey = k === 'miss' ? 'hit0' : `hit${k}`;
     const isBlank300 = k === '300' && hide300;
@@ -926,7 +988,12 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
       category: 'judgments',
       width: isBlank300 ? 1 : 256,
       height: isBlank300 ? 1 : 128,
-      dataUrl: k === '300' ? hit300Url : k === '100' ? hit100Url : renderJudgment(k, config),
+      dataUrl:
+        k === '300'
+          ? hit300Url
+          : k === '100'
+            ? hit100Url
+            : cachedDataUrl(`j|${k}|${config.judgmentStyle}`, () => renderJudgment(k, config)),
       source: isBlank300 ? 'blank' : 'generated',
       mimeType: 'image/png',
     });
@@ -994,7 +1061,11 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
       category: 'effects',
       width: ef.hide ? 1 : 64,
       height: ef.hide ? 1 : 64,
-      dataUrl: ef.hide ? blankPng : renderSubtleStar(ef.color || '#FFFFFF'),
+      dataUrl: ef.hide
+        ? blankPng
+        : cachedDataUrl(`ef|${ef.color || '#FFFFFF'}`, () =>
+            renderSubtleStar(ef.color || '#FFFFFF')
+          ),
       source: ef.hide ? 'blank' : 'generated',
       mimeType: 'image/png',
     });
@@ -1010,7 +1081,7 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
       category: 'effects',
       width: 1280,
       height: 28,
-      dataUrl: renderScorebarBg(),
+      dataUrl: cachedDataUrl('hud|sbg', () => renderScorebarBg()),
       source: 'generated',
       mimeType: 'image/png',
     });
@@ -1022,7 +1093,9 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
       category: 'effects',
       width: 552,
       height: 8,
-      dataUrl: renderScorebarColour(config),
+      dataUrl: cachedDataUrl(`hud|scol|${config.comboColors[0]}|${config.comboColors[1]}`, () =>
+        renderScorebarColour(config)
+      ),
       source: 'generated',
       mimeType: 'image/png',
     });
@@ -1034,7 +1107,7 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
       category: 'effects',
       width: 96,
       height: 200,
-      dataUrl: renderInputOverlayBg(),
+      dataUrl: cachedDataUrl('hud|iob', () => renderInputOverlayBg()),
       source: 'generated',
       mimeType: 'image/png',
     });
@@ -1046,7 +1119,9 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
       category: 'effects',
       width: 92,
       height: 92,
-      dataUrl: renderInputOverlayKey(config),
+      dataUrl: cachedDataUrl(`hud|iok|${config.comboColors[0]}`, () =>
+        renderInputOverlayKey(config)
+      ),
       source: 'generated',
       mimeType: 'image/png',
     });
@@ -1063,17 +1138,31 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
       category: 'ranking',
       width: 192,
       height: 192,
-      dataUrl: renderRankingBadge(grade, config),
+      dataUrl: cachedDataUrl(
+        `rk|${grade}|${config.comboColors[0]}|${config.comboColors[1]}|${config.comboColors[2]}`,
+        () => renderRankingBadge(grade, config)
+      ),
       source: 'generated',
       mimeType: 'image/png',
     });
   });
 
   const silenceExtras = Boolean(config.muteExtraHitsounds || config.hitsoundPreset === 'clean-silent');
-  const hitsounds = generateHitsoundSet(config.hitsoundPreset, silenceExtras);
+  const hitsounds = generateHitsoundSet(
+    config.hitsoundPreset,
+    silenceExtras,
+    config.customHitsound,
+    config.customHitsoundOverrides,
+    config.customHitsoundMuted
+  );
   for (const group of HITSOUND_GROUPS) {
     for (const item of group.items) {
-      const isMuted = silenceExtras && MUTED_EXTRA_HITSOUND_KEYS.has(item.key);
+      const hasMuteOverride =
+        config.customHitsoundMuted !== undefined && item.key in config.customHitsoundMuted;
+      const isMuted = hasMuteOverride
+        ? Boolean(config.customHitsoundMuted?.[item.key])
+        : silenceExtras && MUTED_EXTRA_HITSOUND_KEYS.has(item.key);
+      const isCustomSlot = Boolean(config.customHitsoundOverrides?.[item.key]);
       put({
         key: item.key,
         filename: `${item.key}.wav`,
@@ -1084,7 +1173,7 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
         height: 0,
         dataUrl: hitsounds[item.key] || '',
         source: isMuted ? 'blank' : 'generated',
-        sourceLabel: isMuted ? 'Silent WAV' : undefined,
+        sourceLabel: isMuted ? 'Silent WAV' : isCustomSlot ? 'Custom' : undefined,
         mimeType: 'audio/wav',
       });
     }
@@ -1122,9 +1211,12 @@ export async function downscaleImageDataUrl(dataUrl: string, scale = 0.5): Promi
     img.onload = () => {
       const w = Math.max(1, Math.round(img.naturalWidth * scale));
       const h = Math.max(1, Math.round(img.naturalHeight * scale));
-      const [c, ctx] = makeCanvas(w, h);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d')!;
       ctx.drawImage(img, 0, 0, w, h);
-      c.toBlob((blob) => resolve(blob), 'image/png');
+      canvas.toBlob((blob) => resolve(blob), 'image/png');
     };
     img.onerror = () => resolve(null);
     img.src = dataUrl;

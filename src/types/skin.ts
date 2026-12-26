@@ -26,7 +26,22 @@ export type HitsoundPreset =
   | 'clean-silent'
   | 'seoul-soft'
   | 'bubble-pop'
-  | 'feather-click';
+  | 'feather-click'
+  | 'custom';
+
+export interface CustomHitsoundParams {
+  baseFreq: number;       // 80..1200 Hz
+  pitchDrop: number;      // 0..1800 Hz
+  pitchSpeed: number;     // 20..240 exponential decay rate
+  decayMs: number;        // 30..240 ms
+  attackMs: number;       // 0.5..12 ms
+  warmth: number;         // 0..1 harmonic body mix
+  noiseMix: number;       // 0..1 click transient noise
+  noiseBright: number;    // 0.1..0.98 high-pass factor
+  volume: number;         // 0.2..1.0 output gain
+  softPitch: number;      // 0.65..1.0 pitch multiplier for soft set
+  drumPunch: number;      // 0..1 drum set low-end punch
+}
 
 export type BackdropKey =
   | 'minimal-slate'
@@ -74,6 +89,9 @@ export interface SkinConfig {
   hideGekiKatu: boolean;
   hide300: boolean;
   muteExtraHitsounds: boolean;
+  customHitsound?: CustomHitsoundParams;
+  customHitsoundOverrides?: Record<string, CustomHitsoundParams>;
+  customHitsoundMuted?: Record<string, boolean>;
   cleanHud: boolean;
   backdropKey: BackdropKey;
   customBackdropUrl?: string;
@@ -125,7 +143,7 @@ export interface PreviewSettings {
   stageBg: 'backdrop' | 'dark' | 'checker';
 }
 
-export type AppTab = 'studio' | 'mixer' | 'assets' | 'import' | 'ini';
+export type AppTab = 'studio' | 'mixer' | 'hitsounds' | 'assets' | 'import' | 'ini';
 
 export type MixerCategoryId =
   | 'hitcircles'

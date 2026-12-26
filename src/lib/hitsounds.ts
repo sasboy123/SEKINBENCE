@@ -1,6 +1,32 @@
-import type { HitsoundPreset } from '../types/skin';
+import type { CustomHitsoundParams, HitsoundPreset } from '../types/skin';
 
 const SAMPLE_RATE = 44100;
+
+export const DEFAULT_CUSTOM_HITSOUND: CustomHitsoundParams = {
+  baseFreq: 260,
+  pitchDrop: 520,
+  pitchSpeed: 68,
+  decayMs: 110,
+  attackMs: 2.2,
+  warmth: 0.22,
+  noiseMix: 0.14,
+  noiseBright: 0.72,
+  volume: 0.85,
+  softPitch: 0.84,
+  drumPunch: 0.65,
+};
+
+export const CUSTOM_HITSOUND_TEMPLATES: Record<Exclude<HitsoundPreset, 'custom'>, CustomHitsoundParams> = {
+  'clean-silent': { baseFreq: 290, pitchDrop: 460, pitchSpeed: 68, decayMs: 105, attackMs: 2.0, warmth: 0.15, noiseMix: 0.04, noiseBright: 0.7, volume: 0.82, softPitch: 0.84, drumPunch: 0.15 },
+  'seoul-soft': { baseFreq: 220, pitchDrop: 340, pitchSpeed: 48, decayMs: 135, attackMs: 4.5, warmth: 0.36, noiseMix: 0.08, noiseBright: 0.55, volume: 0.84, softPitch: 0.82, drumPunch: 0.5 },
+  'bubble-pop': { baseFreq: 190, pitchDrop: 680, pitchSpeed: 88, decayMs: 85, attackMs: 1.8, warmth: 0.2, noiseMix: 0.02, noiseBright: 0.6, volume: 0.88, softPitch: 0.86, drumPunch: 0.45 },
+  'feather-click': { baseFreq: 980, pitchDrop: 1400, pitchSpeed: 185, decayMs: 48, attackMs: 0.8, warmth: 0.1, noiseMix: 0.28, noiseBright: 0.88, volume: 0.78, softPitch: 0.85, drumPunch: 0.35 },
+  'soft-pop': { baseFreq: 240, pitchDrop: 520, pitchSpeed: 55, decayMs: 120, attackMs: 2.0, warmth: 0.16, noiseMix: 0.18, noiseBright: 0.68, volume: 0.85, softPitch: 0.82, drumPunch: 0.7 },
+  'crisp-click': { baseFreq: 520, pitchDrop: 1100, pitchSpeed: 90, decayMs: 90, attackMs: 1.2, warmth: 0.12, noiseMix: 0.42, noiseBright: 0.86, volume: 0.82, softPitch: 0.84, drumPunch: 0.55 },
+  'warm-wood': { baseFreq: 360, pitchDrop: 240, pitchSpeed: 36, decayMs: 155, attackMs: 2.5, warmth: 0.55, noiseMix: 0.14, noiseBright: 0.48, volume: 0.84, softPitch: 0.82, drumPunch: 0.6 },
+  'mechanical': { baseFreq: 420, pitchDrop: 1350, pitchSpeed: 135, decayMs: 78, attackMs: 0.9, warmth: 0.28, noiseMix: 0.36, noiseBright: 0.9, volume: 0.84, softPitch: 0.8, drumPunch: 0.7 },
+  'synth-tick': { baseFreq: 680, pitchDrop: 880, pitchSpeed: 72, decayMs: 98, attackMs: 1.2, warmth: 0.44, noiseMix: 0.08, noiseBright: 0.82, volume: 0.8, softPitch: 0.86, drumPunch: 0.4 },
+};
 
 export interface HitsoundItemDef {
   key: string;
@@ -156,17 +182,63 @@ function makeNoise(seed: number) {
   };
 }
 
-type SampleSet = 'normal' | 'soft' | 'drum';
+export type SampleSet = 'normal' | 'soft' | 'drum';
 
 function setGain(set: SampleSet): number {
   return set === 'soft' ? 0.68 : set === 'drum' ? 0.92 : 0.85;
 }
 
-function setPitchFactor(set: SampleSet): number {
-  return set === 'soft' ? 0.82 : set === 'drum' ? 0.7 : 1.0;
+function setPitchFactor(set: SampleSet, custom?: CustomHitsoundParams): number {
+  if (set === 'soft') return custom ? custom.softPitch : 0.82;
+  if (set === 'drum') return 0.7;
+  return 1.0;
 }
 
-function synthHitnormal(preset: HitsoundPreset, set: SampleSet): Float32Array {
+function synthCustomHitnormal(p: CustomHitsoundParams, set: SampleSet): Float32Array {
+  const duration = Math.max(0.03, Math.min(0.28, p.decayMs / 1000));
+  const len = Math.floor(SAMPLE_RATE * duration);
+  const out = new Float32Array(len);
+  const rand = makeNoise(set === 'soft' ? 52 : set === 'drum' ? 71 : 42);
+  const pf = setPitchFactor(set, p);
+  const gain = setGain(set) * Math.max(0.2, Math.min(1, p.volume));
+  const decayRate = 4.6 / duration;
+  const attackSamples = Math.max(4, SAMPLE_RATE * (Math.max(0.4, p.attackMs) / 1000));
+  const noiseHp = Math.max(0.1, Math.min(0.98, p.noiseBright));
+  let lastNoise = 0;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / SAMPLE_RATE;
+    const freq = (p.baseFreq + p.pitchDrop * Math.exp(-t * p.pitchSpeed)) * pf;
+    const tone = Math.sin(2 * Math.PI * freq * t);
+    const overtone =
+      Math.sin(2 * Math.PI * (freq * 1.98) * t) * 0.55 +
+      Math.sin(2 * Math.PI * (freq * 0.5) * t) * 0.45;
+    const raw = rand();
+    const hp = raw - lastNoise * noiseHp;
+    lastNoise = raw;
+
+    let s = (tone * 0.78 + overtone * p.warmth * 0.42) * Math.exp(-t * decayRate);
+    s += hp * Math.exp(-t * (decayRate * 3.4)) * p.noiseMix * 0.9;
+
+    if (set === 'drum' && p.drumPunch > 0.01) {
+      const df = 72 + 165 * Math.exp(-t * 44);
+      s = s * (1 - p.drumPunch * 0.5) + Math.sin(2 * Math.PI * df * t) * Math.exp(-t * 22) * p.drumPunch * 0.85;
+    }
+
+    const attack = Math.min(1, i / attackSamples);
+    out[i] = Math.tanh(s * attack * gain * 1.15);
+  }
+  return out;
+}
+
+function synthHitnormal(
+  preset: HitsoundPreset,
+  set: SampleSet,
+  custom?: CustomHitsoundParams
+): Float32Array {
+  if (preset === 'custom') {
+    return synthCustomHitnormal(custom || DEFAULT_CUSTOM_HITSOUND, set);
+  }
   const duration =
     preset === 'feather-click'
       ? 0.055
@@ -401,37 +473,470 @@ function synthNightcoreHat(): Float32Array {
   return out;
 }
 
-export function generateHitsoundSet(
+const singleWavCache = new Map<string, string>();
+const hitsoundSetCache = new Map<string, Record<string, string>>();
+
+export function getDefaultParamsForSlot(
+  key: string,
   preset: HitsoundPreset,
-  muteExtras = false
-): Record<string, string> {
-  const map: Record<string, string> = {};
-  const sets: SampleSet[] = ['normal', 'soft', 'drum'];
-  const silence = muteExtras || preset === 'clean-silent';
-  const silentUrl = silence ? createSilentWavDataUrl() : '';
+  globalCustom?: CustomHitsoundParams
+): CustomHitsoundParams {
+  const base =
+    preset === 'custom'
+      ? globalCustom || DEFAULT_CUSTOM_HITSOUND
+      : CUSTOM_HITSOUND_TEMPLATES[preset] || DEFAULT_CUSTOM_HITSOUND;
 
-  const put = (key: string, synth: () => Float32Array) => {
-    map[key] = silence && MUTED_EXTRA_HITSOUND_KEYS.has(key) ? silentUrl : writeWavDataUrl(synth());
-  };
+  const isSoft = key.startsWith('soft-');
+  const isDrum = key.startsWith('drum-');
+  const pitchMul = isSoft ? base.softPitch : isDrum ? 0.72 : 1.0;
 
-  for (const set of sets) {
-    put(`${set}-hitnormal`, () => synthHitnormal(preset, set));
-    put(`${set}-hitclap`, () => synthClap(preset, set));
-    put(`${set}-hitfinish`, () => synthFinish(preset, set));
-    put(`${set}-hitwhistle`, () => synthWhistle(preset, set));
-    put(`${set}-sliderslide`, () => synthSliderSlide(preset, set));
-    put(`${set}-slidertick`, () => synthSliderTick(preset, set));
-    put(`${set}-sliderwhistle`, () => synthSliderWhistle(preset, set));
+  if (key.endsWith('hitclap') || key === 'nightcore-clap') {
+    return {
+      baseFreq: Math.round(980 * pitchMul),
+      pitchDrop: 420,
+      pitchSpeed: 95,
+      decayMs: isSoft ? 140 : 170,
+      attackMs: 1.0,
+      warmth: 0.25,
+      noiseMix: 0.78,
+      noiseBright: isSoft ? 0.62 : 0.84,
+      volume: isSoft ? 0.68 : 0.84,
+      softPitch: base.softPitch,
+      drumPunch: isDrum ? 0.55 : 0.15,
+    };
+  }
+  if (key.endsWith('hitfinish') || key === 'nightcore-finish') {
+    return {
+      baseFreq: Math.round(92 * (isDrum ? 0.84 : 1.0)),
+      pitchDrop: 180,
+      pitchSpeed: 30,
+      decayMs: isDrum ? 320 : 280,
+      attackMs: 2.2,
+      warmth: 0.35,
+      noiseMix: isSoft ? 0.28 : 0.48,
+      noiseBright: 0.64,
+      volume: isSoft ? 0.72 : 0.9,
+      softPitch: base.softPitch,
+      drumPunch: isDrum ? 0.85 : 0.55,
+    };
+  }
+  if (key.endsWith('hitwhistle')) {
+    return {
+      baseFreq: Math.round(1180 * pitchMul),
+      pitchDrop: 240,
+      pitchSpeed: 42,
+      decayMs: 200,
+      attackMs: isSoft ? 7.0 : 3.5,
+      warmth: 0.55,
+      noiseMix: 0.08,
+      noiseBright: 0.9,
+      volume: isSoft ? 0.58 : 0.68,
+      softPitch: base.softPitch,
+      drumPunch: 0,
+    };
+  }
+  if (key.endsWith('sliderslide')) {
+    return {
+      baseFreq: Math.round(210 * pitchMul),
+      pitchDrop: 0,
+      pitchSpeed: 20,
+      decayMs: 280,
+      attackMs: 12.0,
+      warmth: 0.22,
+      noiseMix: 0.58,
+      noiseBright: isSoft ? 0.28 : 0.42,
+      volume: isSoft ? 0.42 : 0.52,
+      softPitch: base.softPitch,
+      drumPunch: 0,
+    };
+  }
+  if (key.endsWith('slidertick')) {
+    return {
+      baseFreq: Math.round(980 * pitchMul),
+      pitchDrop: 520,
+      pitchSpeed: 165,
+      decayMs: 52,
+      attackMs: 1.0,
+      warmth: 0.14,
+      noiseMix: 0.28,
+      noiseBright: 0.76,
+      volume: isSoft ? 0.58 : 0.72,
+      softPitch: base.softPitch,
+      drumPunch: 0,
+    };
+  }
+  if (key.endsWith('sliderwhistle')) {
+    return {
+      baseFreq: Math.round(1120 * pitchMul),
+      pitchDrop: 80,
+      pitchSpeed: 24,
+      decayMs: 280,
+      attackMs: 10.0,
+      warmth: 0.3,
+      noiseMix: 0.04,
+      noiseBright: 0.88,
+      volume: isSoft ? 0.5 : 0.6,
+      softPitch: base.softPitch,
+      drumPunch: 0,
+    };
+  }
+  if (key === 'spinnerbonus') {
+    return {
+      baseFreq: preset === 'warm-wood' ? 880 : 1040,
+      pitchDrop: 120,
+      pitchSpeed: 40,
+      decayMs: 240,
+      attackMs: 3.0,
+      warmth: 0.78,
+      noiseMix: 0.02,
+      noiseBright: 0.85,
+      volume: 0.72,
+      softPitch: base.softPitch,
+      drumPunch: 0,
+    };
+  }
+  if (key === 'spinnerspin') {
+    return {
+      baseFreq: preset === 'mechanical' ? 280 : 220,
+      pitchDrop: 340,
+      pitchSpeed: 24,
+      decayMs: 360,
+      attackMs: 12.0,
+      warmth: 0.45,
+      noiseMix: 0.1,
+      noiseBright: 0.65,
+      volume: 0.52,
+      softPitch: base.softPitch,
+      drumPunch: 0,
+    };
+  }
+  if (key === 'nightcore-hat') {
+    return {
+      baseFreq: 1200,
+      pitchDrop: 400,
+      pitchSpeed: 180,
+      decayMs: 75,
+      attackMs: 0.8,
+      warmth: 0.08,
+      noiseMix: 0.94,
+      noiseBright: 0.92,
+      volume: 0.74,
+      softPitch: base.softPitch,
+      drumPunch: 0,
+    };
+  }
+  if (key === 'nightcore-kick') {
+    return {
+      baseFreq: 80,
+      pitchDrop: 220,
+      pitchSpeed: 42,
+      decayMs: 210,
+      attackMs: 1.5,
+      warmth: 0.25,
+      noiseMix: 0.12,
+      noiseBright: 0.55,
+      volume: 0.94,
+      softPitch: base.softPitch,
+      drumPunch: 0.92,
+    };
   }
 
-  put('spinnerbonus', () => synthSpinnerBonus(preset));
-  put('spinnerspin', () => synthSpinnerSpin(preset));
+  return { ...base };
+}
 
-  put('nightcore-clap', () => synthClap(preset, 'normal'));
-  put('nightcore-finish', () => synthFinish(preset, 'drum'));
-  put('nightcore-hat', () => synthNightcoreHat());
-  put('nightcore-kick', () => synthNightcoreKick());
+function synthCustomForSlot(key: string, p: CustomHitsoundParams): Float32Array {
+  const duration = Math.max(0.03, Math.min(0.45, p.decayMs / 1000));
+  const len = Math.floor(SAMPLE_RATE * duration);
+  const out = new Float32Array(len);
+  let seed = 42;
+  for (let i = 0; i < key.length; i++) seed = (seed * 31 + key.charCodeAt(i)) >>> 0;
+  const rand = makeNoise(seed);
 
+  const isSoft = key.startsWith('soft-');
+  const isDrum = key.startsWith('drum-');
+  const gain = Math.max(0.15, Math.min(1, p.volume)) * (isSoft ? 0.86 : 1.0);
+  const decayRate = 4.6 / duration;
+  const attackSamples = Math.max(4, SAMPLE_RATE * (Math.max(0.4, p.attackMs) / 1000));
+  const noiseHp = Math.max(0.08, Math.min(0.98, p.noiseBright));
+  let lastNoise = 0;
+  let lpNoise = 0;
+
+  if (key.endsWith('hitclap') || key === 'nightcore-clap') {
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      const raw = rand();
+      const hp = raw - lastNoise * noiseHp;
+      lastNoise = raw;
+      const burst =
+        Math.exp(-t * 115) * 0.72 +
+        (t > 0.011 ? Math.exp(-(t - 0.011) * 90) * 0.52 : 0) +
+        (t > 0.022 ? Math.exp(-(t - 0.022) * (decayRate * 0.92)) * 0.48 : 0);
+      const freq = p.baseFreq + p.pitchDrop * Math.exp(-t * p.pitchSpeed);
+      const body = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * decayRate * 1.4) * p.warmth * 0.48;
+      const punch =
+        p.drumPunch > 0.02
+          ? Math.sin(2 * Math.PI * (85 + 140 * Math.exp(-t * 42)) * t) * Math.exp(-t * 26) * p.drumPunch * 0.45
+          : 0;
+      const attack = Math.min(1, i / attackSamples);
+      out[i] = Math.tanh((hp * burst * p.noiseMix * 0.95 + body + punch) * attack * gain * 1.15);
+    }
+    return out;
+  }
+
+  if (key.endsWith('sliderslide')) {
+    const smooth = 0.08 + (1 - noiseHp) * 0.25;
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      lpNoise += (rand() - lpNoise) * smooth;
+      const fade = Math.min(1, i / attackSamples) * Math.min(1, (len - i) / (SAMPLE_RATE * 0.035));
+      const hum = Math.sin(2 * Math.PI * p.baseFreq * t) * p.warmth * 0.35;
+      out[i] = Math.tanh((lpNoise * p.noiseMix * 0.65 + hum) * fade * gain);
+    }
+    return out;
+  }
+
+  if (key.endsWith('sliderwhistle')) {
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      const fade = Math.min(1, i / attackSamples) * Math.min(1, (len - i) / (SAMPLE_RATE * 0.04));
+      const vibrato = 1 + 0.007 * Math.sin(2 * Math.PI * 6.5 * t);
+      const freq = (p.baseFreq + p.pitchDrop * Math.exp(-t * p.pitchSpeed)) * vibrato;
+      const sig =
+        Math.sin(2 * Math.PI * freq * t) * 0.65 +
+        Math.sin(2 * Math.PI * (freq * 1.5) * t) * p.warmth * 0.32;
+      const raw = rand();
+      const hp = raw - lastNoise * noiseHp;
+      lastNoise = raw;
+      out[i] = Math.tanh((sig + hp * p.noiseMix * 0.25) * fade * gain * 0.72);
+    }
+    return out;
+  }
+
+  if (key === 'spinnerbonus') {
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      const freq = p.baseFreq + p.pitchDrop * Math.exp(-t * p.pitchSpeed);
+      const env = Math.min(1, i / attackSamples) * Math.exp(-t * decayRate);
+      const chime =
+        Math.sin(2 * Math.PI * freq * t) * 0.52 +
+        Math.sin(2 * Math.PI * (freq * 1.25) * t) * (0.2 + p.warmth * 0.35) +
+        Math.sin(2 * Math.PI * (freq * 1.5) * t) * p.warmth * 0.18;
+      const raw = rand();
+      const hp = raw - lastNoise * noiseHp;
+      lastNoise = raw;
+      out[i] = Math.tanh((chime + hp * p.noiseMix * 0.25) * env * gain);
+    }
+    return out;
+  }
+
+  if (key === 'spinnerspin') {
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      const prog = t / duration;
+      const freq = p.baseFreq + prog * p.pitchDrop;
+      const env = Math.sin(Math.PI * prog);
+      const sig =
+        Math.sin(2 * Math.PI * freq * t) * 0.55 +
+        Math.sin(2 * Math.PI * (freq * 2) * t) * p.warmth * 0.32;
+      const raw = rand();
+      const hp = raw - lastNoise * noiseHp;
+      lastNoise = raw;
+      out[i] = Math.tanh((sig + hp * p.noiseMix * 0.22) * env * gain);
+    }
+    return out;
+  }
+
+  if (key === 'nightcore-hat') {
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      const raw = rand();
+      const hp = raw - lastNoise * noiseHp;
+      lastNoise = raw;
+      const env = Math.min(1, i / attackSamples) * Math.exp(-t * decayRate);
+      const ring = Math.sin(2 * Math.PI * (p.baseFreq * 3.1) * t) * p.warmth * 0.2;
+      out[i] = Math.tanh((hp * p.noiseMix + ring) * env * gain);
+    }
+    return out;
+  }
+
+  if (key.endsWith('hitfinish') || key === 'nightcore-finish') {
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      const freq = p.baseFreq + p.pitchDrop * Math.exp(-t * p.pitchSpeed);
+      const sub = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * decayRate * 0.88) * (0.55 + p.drumPunch * 0.45);
+      const raw = rand();
+      const hp = raw - lastNoise * noiseHp;
+      lastNoise = raw;
+      const shimmer = hp * Math.exp(-t * decayRate * 0.95) * p.noiseMix * 0.65;
+      const overtone = Math.sin(2 * Math.PI * (freq * 2) * t) * Math.exp(-t * decayRate * 1.4) * p.warmth * 0.28;
+      const attack = Math.min(1, i / attackSamples);
+      out[i] = Math.tanh((sub + shimmer + overtone) * attack * gain);
+    }
+    return out;
+  }
+
+  if (key.endsWith('hitwhistle')) {
+    for (let i = 0; i < len; i++) {
+      const t = i / SAMPLE_RATE;
+      const freq = p.baseFreq + p.pitchDrop * Math.exp(-t * p.pitchSpeed);
+      const env = Math.min(1, i / attackSamples) * Math.exp(-t * decayRate);
+      const sig =
+        Math.sin(2 * Math.PI * freq * t) * 0.62 +
+        Math.sin(2 * Math.PI * (freq * 1.5) * t) * p.warmth * 0.36;
+      const raw = rand();
+      const hp = raw - lastNoise * noiseHp;
+      lastNoise = raw;
+      out[i] = Math.tanh((sig + hp * p.noiseMix * 0.3) * env * gain);
+    }
+    return out;
+  }
+
+  // hitnormal, slidertick, nightcore-kick (use pitch-drop body + transient click + drum punch)
+  const pf = isSoft ? p.softPitch : isDrum ? 0.78 : 1.0;
+  for (let i = 0; i < len; i++) {
+    const t = i / SAMPLE_RATE;
+    const freq = (p.baseFreq + p.pitchDrop * Math.exp(-t * p.pitchSpeed)) * (key === 'nightcore-kick' ? 1 : pf);
+    const tone = Math.sin(2 * Math.PI * freq * t);
+    const overtone =
+      Math.sin(2 * Math.PI * (freq * 1.98) * t) * 0.55 +
+      Math.sin(2 * Math.PI * (freq * 0.5) * t) * 0.45;
+    const raw = rand();
+    const hp = raw - lastNoise * noiseHp;
+    lastNoise = raw;
+    let s = (tone * 0.78 + overtone * p.warmth * 0.42) * Math.exp(-t * decayRate);
+    s += hp * Math.exp(-t * (decayRate * 3.1)) * p.noiseMix * 0.9;
+    if ((isDrum || key === 'nightcore-kick') && p.drumPunch > 0.01) {
+      const df = (key === 'nightcore-kick' ? 54 : 72) + 175 * Math.exp(-t * 42);
+      s = s * (1 - p.drumPunch * 0.45) + Math.sin(2 * Math.PI * df * t) * Math.exp(-t * 20) * p.drumPunch * 0.85;
+    }
+    const attack = Math.min(1, i / attackSamples);
+    out[i] = Math.tanh(s * attack * gain * 1.15);
+  }
+  return out;
+}
+
+function synthBuiltInSlot(
+  key: string,
+  preset: HitsoundPreset,
+  custom?: CustomHitsoundParams
+): Float32Array {
+  if (key === 'spinnerbonus') return synthSpinnerBonus(preset);
+  if (key === 'spinnerspin') return synthSpinnerSpin(preset);
+  if (key === 'nightcore-clap') return synthClap(preset, 'normal');
+  if (key === 'nightcore-finish') return synthFinish(preset, 'drum');
+  if (key === 'nightcore-hat') return synthNightcoreHat();
+  if (key === 'nightcore-kick') return synthNightcoreKick();
+
+  const match = key.match(/^(normal|soft|drum)-(.+)$/);
+  if (!match) return synthHitnormal(preset, 'normal', custom);
+  const set = match[1] as SampleSet;
+  const kind = match[2];
+  if (kind === 'hitnormal') return synthHitnormal(preset, set, custom);
+  if (kind === 'hitclap') return synthClap(preset, set);
+  if (kind === 'hitfinish') return synthFinish(preset, set);
+  if (kind === 'hitwhistle') return synthWhistle(preset, set);
+  if (kind === 'sliderslide') return synthSliderSlide(preset, set);
+  if (kind === 'slidertick') return synthSliderTick(preset, set);
+  return synthSliderWhistle(preset, set);
+}
+
+export function synthesizeSamplesForSlot(
+  key: string,
+  preset: HitsoundPreset,
+  custom?: CustomHitsoundParams,
+  overrides?: Record<string, CustomHitsoundParams>,
+  isMuted = false
+): Float32Array {
+  if (isMuted) return new Float32Array(2);
+  if (overrides?.[key]) {
+    return synthCustomForSlot(key, overrides[key]);
+  }
+  return synthBuiltInSlot(key, preset, custom);
+}
+
+export function synthesizeCustomPreviewSamples(params: CustomHitsoundParams): Float32Array {
+  return synthCustomHitnormal(params, 'normal');
+}
+
+export function synthesizeSingleHitsound(
+  key: string,
+  preset: HitsoundPreset,
+  custom?: CustomHitsoundParams,
+  muteExtras = false,
+  overrides?: Record<string, CustomHitsoundParams>,
+  customMuted?: Record<string, boolean>
+): string {
+  const silence = muteExtras || preset === 'clean-silent';
+  const isMuted =
+    customMuted && key in customMuted
+      ? Boolean(customMuted[key])
+      : silence && MUTED_EXTRA_HITSOUND_KEYS.has(key);
+  if (isMuted) {
+    return createSilentWavDataUrl();
+  }
+  if (overrides?.[key]) {
+    return writeWavDataUrl(synthCustomForSlot(key, overrides[key]));
+  }
+  return writeWavDataUrl(synthBuiltInSlot(key, preset, custom));
+}
+
+function getCachedWav(
+  key: string,
+  preset: HitsoundPreset,
+  custom: CustomHitsoundParams | undefined,
+  override: CustomHitsoundParams | undefined,
+  isMuted: boolean
+): string {
+  if (isMuted) return createSilentWavDataUrl();
+  const isNormalHit = key.endsWith('-hitnormal');
+  const cacheKey = override
+    ? `${key}|ov|${JSON.stringify(override)}`
+    : isNormalHit && preset === 'custom'
+      ? `${key}|cu|${JSON.stringify(custom || DEFAULT_CUSTOM_HITSOUND)}`
+      : `${key}|${preset}`;
+  const hit = singleWavCache.get(cacheKey);
+  if (hit) return hit;
+
+  const url = override
+    ? writeWavDataUrl(synthCustomForSlot(key, override))
+    : writeWavDataUrl(synthBuiltInSlot(key, preset, custom));
+
+  if (singleWavCache.size > 180) {
+    const first = singleWavCache.keys().next().value;
+    if (first) singleWavCache.delete(first);
+  }
+  singleWavCache.set(cacheKey, url);
+  return url;
+}
+
+export function generateHitsoundSet(
+  preset: HitsoundPreset,
+  muteExtras = false,
+  custom?: CustomHitsoundParams,
+  overrides?: Record<string, CustomHitsoundParams>,
+  customMuted?: Record<string, boolean>
+): Record<string, string> {
+  const silence = muteExtras || preset === 'clean-silent';
+  const cacheKey = `${preset}|${silence ? 1 : 0}|${JSON.stringify(custom || '')}|${JSON.stringify(
+    overrides || ''
+  )}|${JSON.stringify(customMuted || '')}`;
+  const cached = hitsoundSetCache.get(cacheKey);
+  if (cached) return cached;
+
+  const map: Record<string, string> = {};
+  for (const key of ALL_HITSOUND_KEYS) {
+    const isMuted =
+      customMuted && key in customMuted
+        ? Boolean(customMuted[key])
+        : silence && MUTED_EXTRA_HITSOUND_KEYS.has(key);
+    map[key] = getCachedWav(key, preset, custom, overrides?.[key], isMuted);
+  }
+
+  if (hitsoundSetCache.size >= 16) {
+    const firstKey = hitsoundSetCache.keys().next().value;
+    if (firstKey) hitsoundSetCache.delete(firstKey);
+  }
+  hitsoundSetCache.set(cacheKey, map);
   return map;
 }
 

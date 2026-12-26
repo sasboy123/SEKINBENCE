@@ -56,6 +56,7 @@ const HITSOUND_PRESETS: Array<{ id: HitsoundPreset; label: string; hint: string 
   { id: 'warm-wood', label: 'Warm Wood', hint: 'Organic' },
   { id: 'mechanical', label: 'Mechanical', hint: 'Tactile' },
   { id: 'synth-tick', label: 'Synth Tick', hint: 'Bright' },
+  { id: 'custom', label: 'Custom Synth', hint: 'Generator' },
 ];
 
 export const ControlSidebar: React.FC<ControlSidebarProps> = ({

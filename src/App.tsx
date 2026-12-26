@@ -24,6 +24,7 @@ import {
 import { OsuPreviewCanvas } from './components/OsuPreviewCanvas';
 import { ControlSidebar } from './components/ControlSidebar';
 import { MixerView } from './components/MixerView';
+import { HitsoundGeneratorView } from './components/HitsoundGeneratorView';
 import { AssetsView } from './components/AssetsView';
 import { ImportView } from './components/ImportView';
 import { SkinIniView } from './components/SkinIniView';
@@ -88,6 +89,7 @@ function getImageDimensions(dataUrl: string): Promise<{ width: number; height: n
 const NAV_ITEMS: Array<{ id: AppTab; label: string }> = [
   { id: 'studio', label: 'Studio' },
   { id: 'mixer', label: 'Mixer' },
+  { id: 'hitsounds', label: 'Hitsounds' },
   { id: 'assets', label: 'Assets' },
   { id: 'import', label: 'Import' },
   { id: 'ini', label: 'skin.ini' },
@@ -654,6 +656,15 @@ export default function App() {
             onRandomizeMix={handleRandomizeMix}
             onBlankAsset={handleBlankAsset}
             onRevertAsset={handleRevertAsset}
+            onUpdateConfig={handleUpdateConfig}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeTab === 'hitsounds' && (
+          <HitsoundGeneratorView
+            config={config}
+            assets={mergedAssets}
             onUpdateConfig={handleUpdateConfig}
             onNotify={showToast}
           />
