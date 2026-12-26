@@ -249,18 +249,85 @@ export const MixerView: React.FC<MixerViewProps> = ({
         </div>
       );
     }
+    if (catId === 'sliders') {
+      return (
+        <div className="flex flex-wrap items-center gap-4 px-3 py-2 text-xs text-[#B5BCCB] border-b border-white/[0.05] bg-[#10131A]/70">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={config.showSliderEndCircle}
+              onChange={(e) => onUpdateConfig({ showSliderEndCircle: e.target.checked })}
+              className="accent-[#E11D64] w-3.5 h-3.5"
+            />
+            Show slider end circle
+          </label>
+        </div>
+      );
+    }
     if (catId === 'judgments') {
       return (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-[#B5BCCB] border-b border-white/[0.05] bg-[#10131A]/70">
-          <span>Quick modifier</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs text-[#B5BCCB] border-b border-white/[0.05] bg-[#10131A]/70">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.hide300}
+                onChange={(e) =>
+                  onUpdateConfig(
+                    !e.target.checked && config.judgmentStyle === 'blank-300'
+                      ? { hide300: false, judgmentStyle: 'minimal' }
+                      : { hide300: e.target.checked }
+                  )
+                }
+                className="accent-[#E11D64] w-3.5 h-3.5"
+              />
+              Hide hit300
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.hideGekiKatu}
+                onChange={(e) => onUpdateConfig({ hideGekiKatu: e.target.checked })}
+                className="accent-[#E11D64] w-3.5 h-3.5"
+              />
+              Hide geki/katu kanji
+            </label>
+          </div>
           <button
             type="button"
-            onClick={() => onBlankAsset('hit300')}
+            onClick={() => {
+              onUpdateConfig({ hide300: true });
+              onBlankAsset('hit300');
+            }}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.07] hover:bg-white/[0.13] text-white cursor-pointer"
           >
             <EyeOff className="w-3 h-3" />
             Blank hit300
           </button>
+        </div>
+      );
+    }
+    if (catId === 'hitsounds') {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs text-[#B5BCCB] border-b border-white/[0.05] bg-[#10131A]/70">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={config.muteExtraHitsounds || config.hitsoundPreset === 'clean-silent'}
+              onChange={(e) =>
+                onUpdateConfig(
+                  !e.target.checked && config.hitsoundPreset === 'clean-silent'
+                    ? { muteExtraHitsounds: false, hitsoundPreset: 'seoul-soft' }
+                    : { muteExtraHitsounds: e.target.checked }
+                )
+              }
+              className="accent-[#E11D64] w-3.5 h-3.5"
+            />
+            Mute extra hitsounds (13 silent WAVs)
+          </label>
+          <span className="text-[10px] font-mono text-[#7E8799]">
+            claps · finishes · whistles · slides · nightcore
+          </span>
         </div>
       );
     }
@@ -617,7 +684,9 @@ export const MixerView: React.FC<MixerViewProps> = ({
                                             ))}
                                           </select>
 
-                                          {slot && slot.source !== 'generated' && (
+                                          {slot &&
+                                            slot.source !== 'generated' &&
+                                            slot.sourceLabel !== 'Silent WAV' && (
                                             <button
                                               type="button"
                                               onClick={() => onRevertAsset(item.key)}

@@ -799,6 +799,22 @@ export const OsuPreviewCanvas: React.FC<OsuPreviewCanvasProps> = ({
           ctx.stroke();
           ctx.restore();
 
+          // Optional slider end circle (matches skin export toggle)
+          if (cfg.showSliderEndCircle) {
+            const endImg = imagesRef.current['sliderendcircle'];
+            const endOverlayImg = imagesRef.current['sliderendcircleoverlay'];
+            ctx.save();
+            ctx.globalAlpha = slideAlpha * 0.92;
+            if (endImg && endImg.complete && endImg.naturalWidth > 1) {
+              const tintedEnd = getTintedImage('sliderendcircle', endImg, comboColor);
+              ctx.drawImage(tintedEnd, end.x - radius, end.y - radius, radius * 2, radius * 2);
+            }
+            if (endOverlayImg && endOverlayImg.complete && endOverlayImg.naturalWidth > 1) {
+              ctx.drawImage(endOverlayImg, end.x - radius, end.y - radius, radius * 2, radius * 2);
+            }
+            ctx.restore();
+          }
+
           // Reverse arrow if repeat > 1
           if ((obj.repeats || 1) > 1 && tMs < hitTime + (endTime - hitTime) * 0.52) {
             const raImg = imagesRef.current['reversearrow'];

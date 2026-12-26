@@ -31,6 +31,7 @@ const HITCIRCLE_STYLES: Array<{ id: HitcircleStyle; label: string }> = [
 
 const CURSOR_STYLES: Array<{ id: CursorStyle; label: string }> = [
   { id: 'dot-ring', label: 'Dot + Ring' },
+  { id: 'seoul-glow', label: 'Seoul Glow' },
   { id: 'crosshair', label: 'Crosshair' },
   { id: 'triangle', label: 'Triangle' },
   { id: 'hollow-circle', label: 'Hollow' },
@@ -38,12 +39,23 @@ const CURSOR_STYLES: Array<{ id: CursorStyle; label: string }> = [
   { id: 'dot-only', label: 'Dot Only' },
 ];
 
-const HITSOUND_PRESETS: Array<{ id: HitsoundPreset; label: string }> = [
-  { id: 'soft-pop', label: 'Soft Pop' },
-  { id: 'crisp-click', label: 'Crisp Click' },
-  { id: 'warm-wood', label: 'Warm Wood' },
-  { id: 'mechanical', label: 'Mechanical' },
-  { id: 'synth-tick', label: 'Synth Tick' },
+const SEOUL_VARIANTS: Array<{ label: string; core: string; ring: string; trail: string }> = [
+  { label: 'Blue', core: '#FFFFFF', ring: '#38BDF8', trail: '#38BDF8' },
+  { label: 'Yellow', core: '#FFFFFF', ring: '#FACC15', trail: '#FACC15' },
+  { label: 'Red', core: '#FFFFFF', ring: '#F43F5E', trail: '#F43F5E' },
+  { label: 'White', core: '#FFFFFF', ring: '#E2E8F0', trail: '#CBD5E1' },
+];
+
+const HITSOUND_PRESETS: Array<{ id: HitsoundPreset; label: string; hint: string }> = [
+  { id: 'clean-silent', label: 'Clean Minimal', hint: 'Silent extras' },
+  { id: 'seoul-soft', label: 'Seoul Soft', hint: 'Warm tap' },
+  { id: 'bubble-pop', label: 'Bubble Pop', hint: 'Stream pop' },
+  { id: 'feather-click', label: 'Feather Click', hint: 'Ultra-short' },
+  { id: 'soft-pop', label: 'Soft Pop', hint: 'Balanced' },
+  { id: 'crisp-click', label: 'Crisp Click', hint: 'Snappy' },
+  { id: 'warm-wood', label: 'Warm Wood', hint: 'Organic' },
+  { id: 'mechanical', label: 'Mechanical', hint: 'Tactile' },
+  { id: 'synth-tick', label: 'Synth Tick', hint: 'Bright' },
 ];
 
 export const ControlSidebar: React.FC<ControlSidebarProps> = ({
@@ -394,6 +406,77 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                   className="accent-[#E11D64] w-4 h-4"
                 />
               </label>
+
+              <label className="flex items-center justify-between text-xs text-[#B5BCCB] cursor-pointer">
+                <span>Show slider end circle</span>
+                <input
+                  type="checkbox"
+                  checked={config.showSliderEndCircle}
+                  onChange={(e) => onUpdate({ showSliderEndCircle: e.target.checked })}
+                  className="accent-[#E11D64] w-4 h-4"
+                />
+              </label>
+            </div>
+
+            {/* Clean Gameplay & Kiai Hiding */}
+            <div className="space-y-2.5 pt-3 border-t border-white/[0.06]">
+              <div className="text-xs font-medium text-[#9AA3B5]">Clean Gameplay Export</div>
+
+              <label className="flex items-center justify-between text-xs text-[#B5BCCB] cursor-pointer">
+                <span>Hide kiai stars & particles</span>
+                <input
+                  type="checkbox"
+                  checked={config.hideKiaiEffects}
+                  onChange={(e) => onUpdate({ hideKiaiEffects: e.target.checked })}
+                  className="accent-[#E11D64] w-4 h-4"
+                />
+              </label>
+
+              <label className="flex items-center justify-between text-xs text-[#B5BCCB] cursor-pointer">
+                <span>Hide hit300 (only 100 / 50 / miss)</span>
+                <input
+                  type="checkbox"
+                  checked={config.hide300}
+                  onChange={(e) =>
+                    onUpdate(
+                      !e.target.checked && config.judgmentStyle === 'blank-300'
+                        ? { hide300: false, judgmentStyle: 'minimal' }
+                        : { hide300: e.target.checked }
+                    )
+                  }
+                  className="accent-[#E11D64] w-4 h-4"
+                />
+              </label>
+
+              <label className="flex items-center justify-between text-xs text-[#B5BCCB] cursor-pointer">
+                <span>Hide geki/katu kanji (300g/k, 100k)</span>
+                <input
+                  type="checkbox"
+                  checked={config.hideGekiKatu}
+                  onChange={(e) => onUpdate({ hideGekiKatu: e.target.checked })}
+                  className="accent-[#E11D64] w-4 h-4"
+                />
+              </label>
+
+              <label className="flex items-center justify-between text-xs text-[#B5BCCB] cursor-pointer">
+                <span>Hide combo burst graphics</span>
+                <input
+                  type="checkbox"
+                  checked={config.hideComboBurst}
+                  onChange={(e) => onUpdate({ hideComboBurst: e.target.checked })}
+                  className="accent-[#E11D64] w-4 h-4"
+                />
+              </label>
+
+              <label className="flex items-center justify-between text-xs text-[#B5BCCB] cursor-pointer">
+                <span>Minimal health bar & key overlay</span>
+                <input
+                  type="checkbox"
+                  checked={config.cleanHud}
+                  onChange={(e) => onUpdate({ cleanHud: e.target.checked })}
+                  className="accent-[#E11D64] w-4 h-4"
+                />
+              </label>
             </div>
           </>
         )}
@@ -418,6 +501,44 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                   </button>
                 ))}
               </div>
+              {config.cursorStyle === 'seoul-glow' && (
+                <div className="pt-1.5 space-y-1.5">
+                  <div className="text-[11px] text-[#7E8799]">Seoul Variants</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {SEOUL_VARIANTS.map((v) => {
+                      const active =
+                        config.cursorBorderColor.toUpperCase() === v.ring &&
+                        config.cursorColor.toUpperCase() === v.core;
+                      return (
+                        <button
+                          key={v.label}
+                          type="button"
+                          onClick={() =>
+                            onUpdate({
+                              cursorColor: v.core,
+                              cursorBorderColor: v.ring,
+                              cursorTrailColor: v.trail,
+                              cursorTrailEnabled: true,
+                              cursorExpand: false,
+                            })
+                          }
+                          className={`flex items-center justify-center gap-1.5 py-1.5 px-2 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#E11D64] bg-[#E11D64]/12 text-white'
+                              : 'border-white/[0.07] bg-[#0E1015] text-[#9AA3B5] hover:text-white'
+                          }`}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-white/25 shrink-0"
+                            style={{ backgroundColor: v.ring }}
+                          />
+                          {v.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="space-y-3 pt-3 border-t border-white/[0.06]">
@@ -517,7 +638,13 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                   <button
                     key={j.id}
                     type="button"
-                    onClick={() => onUpdate({ judgmentStyle: j.id })}
+                    onClick={() =>
+                      onUpdate(
+                        j.id === 'blank-300'
+                          ? { judgmentStyle: j.id, hide300: true }
+                          : { judgmentStyle: j.id }
+                      )
+                    }
                     className={`py-1.5 px-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       config.judgmentStyle === j.id
                         ? 'border-[#E11D64] bg-[#E11D64]/15 text-white'
@@ -529,6 +656,21 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                 ))}
               </div>
               <label className="flex items-center justify-between text-xs text-[#B5BCCB] pt-1 cursor-pointer">
+                <span>Hide hit300 (clean gameplay)</span>
+                <input
+                  type="checkbox"
+                  checked={config.hide300}
+                  onChange={(e) =>
+                    onUpdate(
+                      !e.target.checked && config.judgmentStyle === 'blank-300'
+                        ? { hide300: false, judgmentStyle: 'minimal' }
+                        : { hide300: e.target.checked }
+                    )
+                  }
+                  className="accent-[#E11D64] w-4 h-4"
+                />
+              </label>
+              <label className="flex items-center justify-between text-xs text-[#B5BCCB] cursor-pointer">
                 <span>Outline stroke on combo digits</span>
                 <input
                   type="checkbox"
@@ -562,7 +704,13 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                   <button
                     key={hs.id}
                     type="button"
-                    onClick={() => onUpdate({ hitsoundPreset: hs.id })}
+                    onClick={() =>
+                      onUpdate(
+                        hs.id === 'clean-silent'
+                          ? { hitsoundPreset: hs.id, muteExtraHitsounds: true }
+                          : { hitsoundPreset: hs.id }
+                      )
+                    }
                     className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
                       config.hitsoundPreset === hs.id
                         ? 'border-[#E11D64] bg-[#E11D64]/12 text-white'
@@ -570,10 +718,30 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                     }`}
                   >
                     <span>{hs.label}</span>
-                    <span className="font-mono text-[10px] text-[#7E8799]">WAV 44.1kHz</span>
+                    <span className="font-mono text-[10px] text-[#7E8799]">{hs.hint}</span>
                   </button>
                 ))}
               </div>
+              <label className="flex items-start justify-between gap-3 text-xs text-[#B5BCCB] pt-2 cursor-pointer">
+                <span>
+                  Mute extra hitsounds
+                  <span className="block text-[10px] text-[#7E8799] mt-0.5 leading-snug">
+                    Silences normal claps/finishes/whistles, normal &amp; soft slider slides/ticks/whistles, and nightcore beats (13 silent WAVs).
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={config.muteExtraHitsounds || config.hitsoundPreset === 'clean-silent'}
+                  onChange={(e) =>
+                    onUpdate(
+                      !e.target.checked && config.hitsoundPreset === 'clean-silent'
+                        ? { muteExtraHitsounds: false, hitsoundPreset: 'seoul-soft' }
+                        : { muteExtraHitsounds: e.target.checked }
+                    )
+                  }
+                  className="accent-[#E11D64] w-4 h-4 shrink-0 mt-0.5"
+                />
+              </label>
             </div>
 
             <div className="space-y-2.5 pt-3 border-t border-white/[0.06]">

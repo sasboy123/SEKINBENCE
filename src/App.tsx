@@ -197,8 +197,18 @@ export default function App() {
   const handleRandomize = useCallback(() => {
     const baseHue = Math.floor(Math.random() * 360);
     const styles: HitcircleStyle[] = ['minimal-flat', 'double-ring', 'crisp-tech', 'soft-glow', 'ceramic-disk', 'neon-wire'];
-    const cursors: CursorStyle[] = ['dot-ring', 'crosshair', 'triangle', 'hollow-circle', 'diamond', 'dot-only'];
-    const sounds: HitsoundPreset[] = ['soft-pop', 'crisp-click', 'warm-wood', 'mechanical', 'synth-tick'];
+    const cursors: CursorStyle[] = ['dot-ring', 'seoul-glow', 'crosshair', 'triangle', 'hollow-circle', 'diamond', 'dot-only'];
+    const sounds: HitsoundPreset[] = [
+      'clean-silent',
+      'seoul-soft',
+      'bubble-pop',
+      'feather-click',
+      'soft-pop',
+      'crisp-click',
+      'warm-wood',
+      'mechanical',
+      'synth-tick',
+    ];
     const c1 = hslToHex(baseHue, 74, 60);
     const c2 = hslToHex(baseHue + 135, 68, 66);
     const c3 = hslToHex(baseHue + 225, 58, 72);

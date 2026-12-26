@@ -21,7 +21,7 @@ export const MIXER_CATEGORIES: MixerCategoryDef[] = [
     id: 'hitcircles',
     label: 'Hitcircles',
     description: 'Circle base, overlay ring, approach circle & follow points',
-    assetKeys: ['hitcircle', 'hitcircleoverlay', 'approachcircle', 'followpoint'],
+    assetKeys: ['hitcircle', 'hitcircleoverlay', 'sliderstartcircle', 'sliderstartcircleoverlay', 'approachcircle', 'followpoint'],
   },
   {
     id: 'colors',
@@ -40,22 +40,22 @@ export const MIXER_CATEGORIES: MixerCategoryDef[] = [
   {
     id: 'cursor',
     label: 'Cursor',
-    description: 'Cursor sprite, trail & expand/rotate behavior',
-    assetKeys: ['cursor', 'cursortrail'],
+    description: 'Cursor sprite, middle dot, trail & expand/rotate behavior',
+    assetKeys: ['cursor', 'cursormiddle', 'cursortrail'],
     hasIniSettings: true,
   },
   {
     id: 'sliders',
     label: 'Sliders',
-    description: 'Slider ball, follow circle, reverse arrow & track colors',
-    assetKeys: ['sliderb0', 'sliderfollowcircle', 'reversearrow'],
+    description: 'Slider ball, follow circle, reverse arrow, end circle & tick dot',
+    assetKeys: ['sliderb0', 'sliderfollowcircle', 'reversearrow', 'sliderendcircle', 'sliderendcircleoverlay', 'sliderscorepoint'],
     hasIniSettings: true,
   },
   {
     id: 'judgments',
     label: 'Hit Judgments',
-    description: 'hit300, hit100, hit50 & miss (hit0) popups',
-    assetKeys: ['hit300', 'hit100', 'hit50', 'hit0'],
+    description: 'hit300/g/k, hit100/k, hit50 & miss (hit0) popups',
+    assetKeys: ['hit300', 'hit300g', 'hit300k', 'hit100', 'hit100k', 'hit50', 'hit0'],
   },
   {
     id: 'hitsounds',
@@ -222,10 +222,18 @@ export function extractCategoryConfigPatch(
     return patch;
   }
   if (categoryId === 'judgments' && source.kind === 'preset' && cfg.judgmentStyle) {
-    return { judgmentStyle: cfg.judgmentStyle };
+    return {
+      judgmentStyle: cfg.judgmentStyle,
+      ...(cfg.hide300 !== undefined ? { hide300: cfg.hide300 } : {}),
+    };
   }
   if (categoryId === 'hitsounds' && source.kind === 'preset' && cfg.hitsoundPreset) {
-    return { hitsoundPreset: cfg.hitsoundPreset };
+    return {
+      hitsoundPreset: cfg.hitsoundPreset,
+      ...(cfg.muteExtraHitsounds !== undefined
+        ? { muteExtraHitsounds: cfg.muteExtraHitsounds }
+        : {}),
+    };
   }
   return {};
 }

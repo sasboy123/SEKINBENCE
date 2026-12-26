@@ -1,5 +1,5 @@
 import type { AssetSlot, SkinConfig } from '../types/skin';
-import { HITSOUND_GROUPS, generateHitsoundSet } from './hitsounds';
+import { HITSOUND_GROUPS, MUTED_EXTRA_HITSOUND_KEYS, generateHitsoundSet } from './hitsounds';
 import { BACKDROP_ASSETS } from './presets';
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -11,8 +11,135 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
+function safeHex(input: string | undefined, fallback = '#FFFFFF'): string {
+  if (!input || typeof input !== 'string') return fallback;
+  const trimmed = input.trim();
+  const hexMatch = trimmed.match(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
+  if (!hexMatch) return fallback;
+  const raw = hexMatch[1];
+  if (raw.length === 3) {
+    return `#${raw[0]}${raw[0]}${raw[1]}${raw[1]}${raw[2]}${raw[2]}`;
+  }
+  return `#${raw.slice(0, 6)}`;
+}
+
+function toRgba(input: string | undefined, alpha: number, fallback = '#FFFFFF'): string {
+  const hex = safeHex(input, fallback).slice(1);
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const a = Math.max(0, Math.min(1, alpha));
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+let cachedBlankPng: string | null = null;
 export function createBlankPng(): string {
-  const [c] = makeCanvas(2, 2);
+  if (cachedBlankPng) return cachedBlankPng;
+  const [c] = makeCanvas(1, 1);
+  cachedBlankPng = c.toDataURL('image/png');
+  return cachedBlankPng;
+}
+
+function renderSliderEndCircle(config: SkinConfig): string {
+  if (!config.showSliderEndCircle) return createBlankPng();
+  const [c, ctx] = makeCanvas(256, 256);
+  const cx = 128;
+  const cy = 128;
+  const r = 108;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(255,255,255,${Math.min(0.45, config.fillOpacity * 0.7)})`;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - Math.max(4, config.ringThickness * 0.35), 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = Math.max(5, Math.round(config.ringThickness * 0.55));
+  ctx.stroke();
+  return c.toDataURL('image/png');
+}
+
+function renderSliderEndOverlay(config: SkinConfig): string {
+  if (!config.showSliderEndCircle) return createBlankPng();
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.globalAlpha = Math.min(0.85, config.overlayOpacity);
+  ctx.strokeStyle = config.overlayColor;
+  ctx.lineWidth = Math.max(4, Math.round(config.ringThickness * 0.38));
+  ctx.beginPath();
+  ctx.arc(128, 128, 108, 0, Math.PI * 2);
+  ctx.stroke();
+  return c.toDataURL('image/png');
+}
+
+function renderSliderTickDot(config: SkinConfig): string {
+  const [c, ctx] = makeCanvas(64, 64);
+  ctx.beginPath();
+  ctx.arc(32, 32, 9, 0, Math.PI * 2);
+  ctx.fillStyle = config.overlayColor;
+  ctx.globalAlpha = 0.85;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.stroke();
+  return c.toDataURL('image/png');
+}
+
+function renderSubtleStar(color: string): string {
+  const [c, ctx] = makeCanvas(64, 64);
+  const baseColor = safeHex(color, '#FFFFFF');
+  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 22);
+  g.addColorStop(0, baseColor);
+  g.addColorStop(0.45, toRgba(baseColor, 0.33));
+  g.addColorStop(1, toRgba(baseColor, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(32, 32, 22, 0, Math.PI * 2);
+  ctx.fill();
+  return c.toDataURL('image/png');
+}
+
+function renderScorebarBg(): string {
+  const [c, ctx] = makeCanvas(1280, 28);
+  ctx.fillStyle = 'rgba(12,14,20,0.68)';
+  ctx.beginPath();
+  ctx.roundRect(12, 8, 560, 12, 6);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  return c.toDataURL('image/png');
+}
+
+function renderScorebarColour(config: SkinConfig): string {
+  const [c, ctx] = makeCanvas(552, 8);
+  const grad = ctx.createLinearGradient(0, 0, 552, 0);
+  grad.addColorStop(0, safeHex(config.comboColors[0], '#E11D64'));
+  grad.addColorStop(1, safeHex(config.comboColors[1], '#F8FAFC'));
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, 552, 8, 4);
+  ctx.fill();
+  return c.toDataURL('image/png');
+}
+
+function renderInputOverlayBg(): string {
+  const [c, ctx] = makeCanvas(96, 200);
+  ctx.fillStyle = 'rgba(14,16,22,0.52)';
+  ctx.beginPath();
+  ctx.roundRect(6, 6, 84, 188, 14);
+  ctx.fill();
+  return c.toDataURL('image/png');
+}
+
+function renderInputOverlayKey(config: SkinConfig): string {
+  const [c, ctx] = makeCanvas(92, 92);
+  ctx.fillStyle = 'rgba(20,24,34,0.82)';
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 72, 72, 12);
+  ctx.fill();
+  ctx.strokeStyle = config.overlayColor;
+  ctx.globalAlpha = 0.65;
+  ctx.lineWidth = 3;
+  ctx.stroke();
   return c.toDataURL('image/png');
 }
 
@@ -227,6 +354,53 @@ function renderCursor(config: SkinConfig): string {
     ctx.arc(cx, cy, 13, 0, Math.PI * 2);
     ctx.fillStyle = config.cursorColor;
     ctx.fill();
+  } else if (config.cursorStyle === 'seoul-glow') {
+    const core = safeHex(config.cursorColor, '#FFFFFF');
+    const ring = safeHex(config.cursorBorderColor, '#38BDF8');
+
+    // Soft ambient outer bloom (Seoul / Shigetora glow halo)
+    const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, 56);
+    aura.addColorStop(0, toRgba(ring, 0.34));
+    aura.addColorStop(0.55, toRgba(ring, 0.16));
+    aura.addColorStop(1, toRgba(ring, 0));
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft ring glow under-stroke
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 31, 0, Math.PI * 2);
+    ctx.strokeStyle = toRgba(ring, 0.55);
+    ctx.lineWidth = 8;
+    ctx.shadowColor = ring;
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.restore();
+
+    // Crisp thin outer rim
+    ctx.beginPath();
+    ctx.arc(cx, cy, 31, 0, Math.PI * 2);
+    ctx.strokeStyle = toRgba('#FFFFFF', 0.92);
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // Inner pinpoint glow
+    const innerGlow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 16);
+    innerGlow.addColorStop(0, core);
+    innerGlow.addColorStop(0.45, toRgba(ring, 0.45));
+    innerGlow.addColorStop(1, toRgba(ring, 0));
+    ctx.fillStyle = innerGlow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp small center dot for pinpoint aim
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6.2, 0, Math.PI * 2);
+    ctx.fillStyle = core;
+    ctx.fill();
   } else if (config.cursorStyle === 'crosshair') {
     ctx.strokeStyle = config.cursorBorderColor;
     ctx.lineWidth = 5;
@@ -317,10 +491,24 @@ function renderCursorTrail(config: SkinConfig): string {
 
   if (!config.cursorTrailEnabled) return c.toDataURL('image/png');
 
+  const trailColor = safeHex(config.cursorTrailColor, '#FACC15');
+  if (config.cursorStyle === 'seoul-glow') {
+    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, 34);
+    grad.addColorStop(0, toRgba(trailColor, 0.72));
+    grad.addColorStop(0.32, toRgba(trailColor, 0.36));
+    grad.addColorStop(0.68, toRgba(trailColor, 0.1));
+    grad.addColorStop(1, toRgba(trailColor, 0));
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+    ctx.fill();
+    return c.toDataURL('image/png');
+  }
+
   const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 38);
-  grad.addColorStop(0, config.cursorTrailColor);
-  grad.addColorStop(0.5, `${config.cursorTrailColor}80`);
-  grad.addColorStop(1, `${config.cursorTrailColor}00`);
+  grad.addColorStop(0, trailColor);
+  grad.addColorStop(0.5, toRgba(trailColor, 0.5));
+  grad.addColorStop(1, toRgba(trailColor, 0));
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(cx, cy, 38, 0, Math.PI * 2);
@@ -360,10 +548,11 @@ function renderSliderFollowCircle(config: SkinConfig): string {
   const cy = size / 2;
   const [c, ctx] = makeCanvas(size, size);
 
+  const fcColor = safeHex(config.followCircleColor, '#E11D64');
   const grad = ctx.createRadialGradient(cx, cy, 110, cx, cy, 178);
-  grad.addColorStop(0, `${config.followCircleColor}0A`);
-  grad.addColorStop(0.82, `${config.followCircleColor}2A`);
-  grad.addColorStop(1, `${config.followCircleColor}00`);
+  grad.addColorStop(0, toRgba(fcColor, 0.04));
+  grad.addColorStop(0.82, toRgba(fcColor, 0.16));
+  grad.addColorStop(1, toRgba(fcColor, 0));
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(cx, cy, 178, 0, Math.PI * 2);
@@ -371,7 +560,7 @@ function renderSliderFollowCircle(config: SkinConfig): string {
 
   ctx.beginPath();
   ctx.arc(cx, cy, 168, 0, Math.PI * 2);
-  ctx.strokeStyle = config.followCircleColor;
+  ctx.strokeStyle = fcColor;
   ctx.lineWidth = 8;
   ctx.stroke();
 
@@ -429,10 +618,10 @@ function renderNumber(digit: number, config: SkinConfig): string {
 }
 
 function renderJudgment(kind: '300' | '100' | '50' | 'miss', config: SkinConfig): string {
-  const [c, ctx] = makeCanvas(256, 128);
-  if (kind === '300' && config.judgmentStyle === 'blank-300') {
-    return c.toDataURL('image/png');
+  if (kind === '300' && (config.hide300 || config.judgmentStyle === 'blank-300')) {
+    return createBlankPng();
   }
+  const [c, ctx] = makeCanvas(256, 128);
 
   const label = kind === 'miss' ? '×' : kind;
   const color =
@@ -451,7 +640,7 @@ function renderJudgment(kind: '300' | '100' | '50' | 'miss', config: SkinConfig)
     ctx.fill();
     ctx.beginPath();
     ctx.arc(128, 64, 24, 0, Math.PI * 2);
-    ctx.strokeStyle = `${color}80`;
+    ctx.strokeStyle = toRgba(color, 0.5);
     ctx.lineWidth = 4;
     ctx.stroke();
     return c.toDataURL('image/png');
@@ -490,7 +679,7 @@ function renderRankingBadge(grade: 'SS' | 'S' | 'A' | 'B', config: SkinConfig): 
 
   ctx.beginPath();
   ctx.arc(96, 96, 58, 0, Math.PI * 2);
-  ctx.strokeStyle = `${config.comboColors[0] || color}66`;
+  ctx.strokeStyle = toRgba(config.comboColors[0] || color, 0.4, color);
   ctx.lineWidth = 3;
   ctx.stroke();
 
@@ -509,6 +698,9 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     slots[slot.key] = slot;
   };
 
+  const hitcircleData = renderHitcircle(config);
+  const hitcircleOverlayData = renderHitcircleOverlay(config);
+
   put({
     key: 'hitcircle',
     filename: 'hitcircle@2x.png',
@@ -517,7 +709,7 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: 256,
     height: 256,
-    dataUrl: renderHitcircle(config),
+    dataUrl: hitcircleData,
     source: 'generated',
     mimeType: 'image/png',
   });
@@ -530,7 +722,72 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     category: 'gameplay',
     width: 256,
     height: 256,
-    dataUrl: renderHitcircleOverlay(config),
+    dataUrl: hitcircleOverlayData,
+    source: 'generated',
+    mimeType: 'image/png',
+  });
+
+  put({
+    key: 'sliderstartcircle',
+    filename: 'sliderstartcircle@2x.png',
+    sdFilename: 'sliderstartcircle.png',
+    label: 'Slider Start Circle',
+    category: 'gameplay',
+    width: 256,
+    height: 256,
+    dataUrl: hitcircleData,
+    source: 'generated',
+    mimeType: 'image/png',
+  });
+
+  put({
+    key: 'sliderstartcircleoverlay',
+    filename: 'sliderstartcircleoverlay@2x.png',
+    sdFilename: 'sliderstartcircleoverlay.png',
+    label: 'Slider Start Overlay',
+    category: 'gameplay',
+    width: 256,
+    height: 256,
+    dataUrl: hitcircleOverlayData,
+    source: 'generated',
+    mimeType: 'image/png',
+  });
+
+  put({
+    key: 'sliderendcircle',
+    filename: 'sliderendcircle@2x.png',
+    sdFilename: 'sliderendcircle.png',
+    label: 'Slider End Circle',
+    category: 'gameplay',
+    width: config.showSliderEndCircle ? 256 : 1,
+    height: config.showSliderEndCircle ? 256 : 1,
+    dataUrl: renderSliderEndCircle(config),
+    source: config.showSliderEndCircle ? 'generated' : 'blank',
+    mimeType: 'image/png',
+  });
+
+  put({
+    key: 'sliderendcircleoverlay',
+    filename: 'sliderendcircleoverlay@2x.png',
+    sdFilename: 'sliderendcircleoverlay.png',
+    label: 'Slider End Overlay',
+    category: 'gameplay',
+    width: config.showSliderEndCircle ? 256 : 1,
+    height: config.showSliderEndCircle ? 256 : 1,
+    dataUrl: renderSliderEndOverlay(config),
+    source: config.showSliderEndCircle ? 'generated' : 'blank',
+    mimeType: 'image/png',
+  });
+
+  put({
+    key: 'sliderscorepoint',
+    filename: 'sliderscorepoint@2x.png',
+    sdFilename: 'sliderscorepoint.png',
+    label: 'Slider Tick Dot',
+    category: 'gameplay',
+    width: 64,
+    height: 64,
+    dataUrl: renderSliderTickDot(config),
     source: 'generated',
     mimeType: 'image/png',
   });
@@ -614,6 +871,19 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
   });
 
   put({
+    key: 'cursormiddle',
+    filename: 'cursormiddle@2x.png',
+    sdFilename: 'cursormiddle.png',
+    label: 'Cursor Middle (Hidden)',
+    category: 'cursor',
+    width: 1,
+    height: 1,
+    dataUrl: createBlankPng(),
+    source: 'blank',
+    mimeType: 'image/png',
+  });
+
+  put({
     key: 'cursortrail',
     filename: 'cursortrail@2x.png',
     sdFilename: 'cursortrail.png',
@@ -641,21 +911,146 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     });
   }
 
+  const blankPng = createBlankPng();
+  const hide300 = Boolean(config.hide300 || config.judgmentStyle === 'blank-300');
+  const hit300Url = hide300 ? blankPng : renderJudgment('300', config);
+  const hit100Url = renderJudgment('100', config);
   (['300', '100', '50', 'miss'] as const).forEach((k) => {
     const fileKey = k === 'miss' ? 'hit0' : `hit${k}`;
+    const isBlank300 = k === '300' && hide300;
     put({
       key: fileKey,
       filename: `${fileKey}@2x.png`,
       sdFilename: `${fileKey}.png`,
       label: k === 'miss' ? 'Miss (hit0)' : `Hit ${k}`,
       category: 'judgments',
-      width: 256,
-      height: 128,
-      dataUrl: renderJudgment(k, config),
-      source: k === '300' && config.judgmentStyle === 'blank-300' ? 'blank' : 'generated',
+      width: isBlank300 ? 1 : 256,
+      height: isBlank300 ? 1 : 128,
+      dataUrl: k === '300' ? hit300Url : k === '100' ? hit100Url : renderJudgment(k, config),
+      source: isBlank300 ? 'blank' : 'generated',
       mimeType: 'image/png',
     });
   });
+
+  // Geki & Katu judgments (prevents osu!'s default Japanese kanji 激 from appearing!)
+  const gekiBlank = config.hideGekiKatu || hide300;
+  const katuBlank = config.hideGekiKatu;
+  put({
+    key: 'hit300g',
+    filename: 'hit300g@2x.png',
+    sdFilename: 'hit300g.png',
+    label: 'Hit 300g (Geki)',
+    category: 'judgments',
+    width: gekiBlank ? 1 : 256,
+    height: gekiBlank ? 1 : 128,
+    dataUrl: gekiBlank ? blankPng : hit300Url,
+    source: gekiBlank ? 'blank' : 'generated',
+    mimeType: 'image/png',
+  });
+  put({
+    key: 'hit300k',
+    filename: 'hit300k@2x.png',
+    sdFilename: 'hit300k.png',
+    label: 'Hit 300k (Katu)',
+    category: 'judgments',
+    width: gekiBlank ? 1 : 256,
+    height: gekiBlank ? 1 : 128,
+    dataUrl: gekiBlank ? blankPng : hit300Url,
+    source: gekiBlank ? 'blank' : 'generated',
+    mimeType: 'image/png',
+  });
+  put({
+    key: 'hit100k',
+    filename: 'hit100k@2x.png',
+    sdFilename: 'hit100k.png',
+    label: 'Hit 100k (Katu)',
+    category: 'judgments',
+    width: katuBlank ? 1 : 256,
+    height: katuBlank ? 1 : 128,
+    dataUrl: katuBlank ? blankPng : hit100Url,
+    source: katuBlank ? 'blank' : 'generated',
+    mimeType: 'image/png',
+  });
+
+  // Clean gameplay effect suppressors (kills kiai stars, hit flashes, particles & combo burst mascots)
+  const effectDefs: Array<{ key: string; label: string; hide: boolean; color?: string }> = [
+    { key: 'star', label: 'Kiai Star 1', hide: config.hideKiaiEffects, color: '#FFFFFF' },
+    { key: 'star2', label: 'Kiai Star 2', hide: config.hideKiaiEffects, color: config.comboColors[0] || '#E11D64' },
+    { key: 'star3', label: 'Kiai Star 3', hide: config.hideKiaiEffects, color: config.comboColors[1] || '#38BDF8' },
+    { key: 'lighting', label: 'Hit Lighting Flash', hide: config.hideKiaiEffects, color: '#FFFFFF' },
+    { key: 'particle50', label: 'Particle 50', hide: config.hideKiaiEffects, color: '#FBBF24' },
+    { key: 'particle100', label: 'Particle 100', hide: config.hideKiaiEffects, color: '#4ADE80' },
+    { key: 'particle300', label: 'Particle 300', hide: config.hideKiaiEffects, color: '#38BDF8' },
+    { key: 'sliderpoint10', label: 'Slider Tick +10', hide: config.hideKiaiEffects, color: '#FFFFFF' },
+    { key: 'sliderpoint30', label: 'Slider End +30', hide: config.hideKiaiEffects, color: '#FFFFFF' },
+    { key: 'comboburst', label: 'Combo Burst Graphic', hide: config.hideComboBurst },
+  ];
+  for (const ef of effectDefs) {
+    put({
+      key: ef.key,
+      filename: `${ef.key}@2x.png`,
+      sdFilename: `${ef.key}.png`,
+      label: ef.label,
+      category: 'effects',
+      width: ef.hide ? 1 : 64,
+      height: ef.hide ? 1 : 64,
+      dataUrl: ef.hide ? blankPng : renderSubtleStar(ef.color || '#FFFFFF'),
+      source: ef.hide ? 'blank' : 'generated',
+      mimeType: 'image/png',
+    });
+  }
+
+  // Minimal clean HUD elements (replaces default glowing white scorebar & yellow key boxes)
+  if (config.cleanHud) {
+    put({
+      key: 'scorebar-bg',
+      filename: 'scorebar-bg@2x.png',
+      sdFilename: 'scorebar-bg.png',
+      label: 'Health Bar Track',
+      category: 'effects',
+      width: 1280,
+      height: 28,
+      dataUrl: renderScorebarBg(),
+      source: 'generated',
+      mimeType: 'image/png',
+    });
+    put({
+      key: 'scorebar-colour',
+      filename: 'scorebar-colour@2x.png',
+      sdFilename: 'scorebar-colour.png',
+      label: 'Health Bar Fill',
+      category: 'effects',
+      width: 552,
+      height: 8,
+      dataUrl: renderScorebarColour(config),
+      source: 'generated',
+      mimeType: 'image/png',
+    });
+    put({
+      key: 'inputoverlay-background',
+      filename: 'inputoverlay-background@2x.png',
+      sdFilename: 'inputoverlay-background.png',
+      label: 'Key Overlay Frame',
+      category: 'effects',
+      width: 96,
+      height: 200,
+      dataUrl: renderInputOverlayBg(),
+      source: 'generated',
+      mimeType: 'image/png',
+    });
+    put({
+      key: 'inputoverlay-key',
+      filename: 'inputoverlay-key@2x.png',
+      sdFilename: 'inputoverlay-key.png',
+      label: 'Key Overlay Box',
+      category: 'effects',
+      width: 92,
+      height: 92,
+      dataUrl: renderInputOverlayKey(config),
+      source: 'generated',
+      mimeType: 'image/png',
+    });
+  }
 
   (['SS', 'S', 'A', 'B'] as const).forEach((grade) => {
     const key = `ranking-${grade.toLowerCase()}`;
@@ -674,9 +1069,11 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
     });
   });
 
-  const hitsounds = generateHitsoundSet(config.hitsoundPreset);
+  const silenceExtras = Boolean(config.muteExtraHitsounds || config.hitsoundPreset === 'clean-silent');
+  const hitsounds = generateHitsoundSet(config.hitsoundPreset, silenceExtras);
   for (const group of HITSOUND_GROUPS) {
     for (const item of group.items) {
+      const isMuted = silenceExtras && MUTED_EXTRA_HITSOUND_KEYS.has(item.key);
       put({
         key: item.key,
         filename: `${item.key}.wav`,
@@ -686,7 +1083,8 @@ export function generateAllSkinAssets(config: SkinConfig): Record<string, AssetS
         width: 0,
         height: 0,
         dataUrl: hitsounds[item.key] || '',
-        source: 'generated',
+        source: isMuted ? 'blank' : 'generated',
+        sourceLabel: isMuted ? 'Silent WAV' : undefined,
         mimeType: 'audio/wav',
       });
     }

@@ -43,10 +43,15 @@ export async function exportOskArchive(
       fileCount++;
 
       if (includeSd && slot.sdFilename !== slot.filename && slot.mimeType.startsWith('image/png')) {
-        const sdBlob = await downscaleImageDataUrl(slot.dataUrl, 0.5);
-        if (sdBlob) {
-          zip.file(slot.sdFilename, sdBlob);
+        if (slot.source === 'blank' || (slot.width <= 2 && slot.height <= 2)) {
+          zip.file(slot.sdFilename, bytes);
           fileCount++;
+        } else {
+          const sdBlob = await downscaleImageDataUrl(slot.dataUrl, 0.5);
+          if (sdBlob) {
+            zip.file(slot.sdFilename, sdBlob);
+            fileCount++;
+          }
         }
       }
     } else {
@@ -110,16 +115,39 @@ const PRIORITY_KEYS = new Set([
   'hitcircle',
   'hitcircleoverlay',
   'approachcircle',
+  'sliderstartcircle',
+  'sliderstartcircleoverlay',
+  'sliderendcircle',
+  'sliderendcircleoverlay',
+  'sliderscorepoint',
   'cursor',
+  'cursormiddle',
   'cursortrail',
   'sliderb0',
   'sliderfollowcircle',
   'reversearrow',
   'followpoint',
   'hit300',
+  'hit300g',
+  'hit300k',
   'hit100',
+  'hit100k',
   'hit50',
   'hit0',
+  'star',
+  'star2',
+  'star3',
+  'lighting',
+  'comboburst',
+  'particle50',
+  'particle100',
+  'particle300',
+  'sliderpoint10',
+  'sliderpoint30',
+  'scorebar-bg',
+  'scorebar-colour',
+  'inputoverlay-background',
+  'inputoverlay-key',
   'ranking-ss',
   'ranking-s',
   'ranking-a',

@@ -18,6 +18,7 @@ const CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'cursor', label: 'Cursor' },
   { id: 'numbers', label: 'Digits' },
   { id: 'judgments', label: 'Judgments' },
+  { id: 'effects', label: 'Effects & HUD' },
   { id: 'ranking', label: 'Ranking' },
   { id: 'audio', label: 'Hitsounds' },
   { id: 'background', label: 'Background' },

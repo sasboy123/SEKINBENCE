@@ -77,6 +77,31 @@ export const ALL_HITSOUND_KEYS: string[] = HITSOUND_GROUPS.flatMap((g) =>
   g.items.map((item) => item.key)
 );
 
+// Matches the 13 silent reference WAVs used in clean competitive osu! skins
+export const MUTED_EXTRA_HITSOUND_KEYS = new Set<string>([
+  'normal-hitclap',
+  'normal-hitfinish',
+  'normal-hitwhistle',
+  'normal-sliderslide',
+  'normal-slidertick',
+  'normal-sliderwhistle',
+  'soft-sliderslide',
+  'soft-slidertick',
+  'soft-sliderwhistle',
+  'nightcore-clap',
+  'nightcore-finish',
+  'nightcore-hat',
+  'nightcore-kick',
+]);
+
+let cachedSilentWavUrl: string | null = null;
+export function createSilentWavDataUrl(): string {
+  if (cachedSilentWavUrl) return cachedSilentWavUrl;
+  // Valid 44.1kHz 16-bit PCM WAV with 1 silent frame (plays safely in Web Audio & osu!)
+  cachedSilentWavUrl = writeWavDataUrl(new Float32Array(2));
+  return cachedSilentWavUrl;
+}
+
 function writeWavDataUrl(samples: Float32Array): string {
   const numChannels = 1;
   const bitsPerSample = 16;
@@ -142,7 +167,16 @@ function setPitchFactor(set: SampleSet): number {
 }
 
 function synthHitnormal(preset: HitsoundPreset, set: SampleSet): Float32Array {
-  const duration = preset === 'warm-wood' ? 0.16 : set === 'soft' ? 0.14 : 0.12;
+  const duration =
+    preset === 'feather-click'
+      ? 0.055
+      : preset === 'bubble-pop'
+        ? 0.085
+        : preset === 'warm-wood'
+          ? 0.16
+          : set === 'soft'
+            ? 0.14
+            : 0.12;
   const len = Math.floor(SAMPLE_RATE * duration);
   const out = new Float32Array(len);
   const rand = makeNoise(set === 'soft' ? 52 : set === 'drum' ? 71 : 42);
@@ -153,10 +187,32 @@ function synthHitnormal(preset: HitsoundPreset, set: SampleSet): Float32Array {
     const t = i / SAMPLE_RATE;
     let s = 0;
 
-    if (set === 'drum') {
+    if (set === 'drum' && preset !== 'clean-silent') {
       const freq = 95 + 190 * Math.exp(-t * 42);
       s = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 24) * 0.8;
       s += rand() * Math.exp(-t * 150) * 0.22;
+    } else if (preset === 'clean-silent') {
+      // Pure understated minimalist tap (pairs with 13 muted extra WAVs)
+      const freq = (290 + 460 * Math.exp(-t * 68)) * pf;
+      s = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * (set === 'soft' ? 38 : 42)) * 0.68;
+      s += Math.sin(2 * Math.PI * (freq * 1.98) * t) * Math.exp(-t * 95) * 0.12;
+    } else if (preset === 'seoul-soft') {
+      // Warm rounded soft-tap inspired by Seoul / Shigetora skins
+      const freq = (220 + 340 * Math.exp(-t * 48)) * pf;
+      const body = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 28) * 0.62;
+      const warmth = Math.sin(2 * Math.PI * (freq * 0.5) * t) * Math.exp(-t * 22) * 0.24;
+      const whisper = rand() * Math.exp(-t * 170) * (set === 'soft' ? 0.05 : 0.09);
+      s = body + warmth + whisper;
+    } else if (preset === 'bubble-pop') {
+      // Tight, zero-noise pitch-dropped bubble pop for high-BPM streams
+      const freq = (190 + 680 * Math.exp(-t * 88)) * pf;
+      s = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 46) * 0.78;
+      s += Math.sin(2 * Math.PI * (freq * 1.5) * t) * Math.exp(-t * 115) * 0.14;
+    } else if (preset === 'feather-click') {
+      // Ultra-short dry tactile click so streams and bursts stay distinct
+      const freq = (980 + 1600 * Math.exp(-t * 190)) * pf;
+      s = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 95) * 0.44;
+      s += rand() * Math.exp(-t * 340) * (set === 'soft' ? 0.14 : 0.26);
     } else if (preset === 'soft-pop') {
       const freq = (240 + 520 * Math.exp(-t * 55)) * pf;
       s = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * (set === 'soft' ? 28 : 32)) * 0.72;
@@ -180,7 +236,8 @@ function synthHitnormal(preset: HitsoundPreset, set: SampleSet): Float32Array {
       s = wave * Math.exp(-t * 42) * 0.52;
     }
 
-    const attack = Math.min(1, i / (SAMPLE_RATE * (set === 'soft' ? 0.005 : 0.002)));
+    const attackMs = preset === 'feather-click' ? 0.001 : set === 'soft' || preset === 'seoul-soft' ? 0.005 : 0.002;
+    const attack = Math.min(1, i / (SAMPLE_RATE * attackMs));
     out[i] = s * attack * gain;
   }
   return out;
@@ -344,27 +401,36 @@ function synthNightcoreHat(): Float32Array {
   return out;
 }
 
-export function generateHitsoundSet(preset: HitsoundPreset): Record<string, string> {
+export function generateHitsoundSet(
+  preset: HitsoundPreset,
+  muteExtras = false
+): Record<string, string> {
   const map: Record<string, string> = {};
   const sets: SampleSet[] = ['normal', 'soft', 'drum'];
+  const silence = muteExtras || preset === 'clean-silent';
+  const silentUrl = silence ? createSilentWavDataUrl() : '';
+
+  const put = (key: string, synth: () => Float32Array) => {
+    map[key] = silence && MUTED_EXTRA_HITSOUND_KEYS.has(key) ? silentUrl : writeWavDataUrl(synth());
+  };
 
   for (const set of sets) {
-    map[`${set}-hitnormal`] = writeWavDataUrl(synthHitnormal(preset, set));
-    map[`${set}-hitclap`] = writeWavDataUrl(synthClap(preset, set));
-    map[`${set}-hitfinish`] = writeWavDataUrl(synthFinish(preset, set));
-    map[`${set}-hitwhistle`] = writeWavDataUrl(synthWhistle(preset, set));
-    map[`${set}-sliderslide`] = writeWavDataUrl(synthSliderSlide(preset, set));
-    map[`${set}-slidertick`] = writeWavDataUrl(synthSliderTick(preset, set));
-    map[`${set}-sliderwhistle`] = writeWavDataUrl(synthSliderWhistle(preset, set));
+    put(`${set}-hitnormal`, () => synthHitnormal(preset, set));
+    put(`${set}-hitclap`, () => synthClap(preset, set));
+    put(`${set}-hitfinish`, () => synthFinish(preset, set));
+    put(`${set}-hitwhistle`, () => synthWhistle(preset, set));
+    put(`${set}-sliderslide`, () => synthSliderSlide(preset, set));
+    put(`${set}-slidertick`, () => synthSliderTick(preset, set));
+    put(`${set}-sliderwhistle`, () => synthSliderWhistle(preset, set));
   }
 
-  map['spinnerbonus'] = writeWavDataUrl(synthSpinnerBonus(preset));
-  map['spinnerspin'] = writeWavDataUrl(synthSpinnerSpin(preset));
+  put('spinnerbonus', () => synthSpinnerBonus(preset));
+  put('spinnerspin', () => synthSpinnerSpin(preset));
 
-  map['nightcore-clap'] = writeWavDataUrl(synthClap(preset, 'normal'));
-  map['nightcore-finish'] = writeWavDataUrl(synthFinish(preset, 'drum'));
-  map['nightcore-hat'] = writeWavDataUrl(synthNightcoreHat());
-  map['nightcore-kick'] = writeWavDataUrl(synthNightcoreKick());
+  put('nightcore-clap', () => synthClap(preset, 'normal'));
+  put('nightcore-finish', () => synthFinish(preset, 'drum'));
+  put('nightcore-hat', () => synthNightcoreHat());
+  put('nightcore-kick', () => synthNightcoreKick());
 
   return map;
 }

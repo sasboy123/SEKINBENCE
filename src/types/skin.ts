@@ -8,6 +8,7 @@ export type HitcircleStyle =
 
 export type CursorStyle =
   | 'dot-ring'
+  | 'seoul-glow'
   | 'crosshair'
   | 'triangle'
   | 'hollow-circle'
@@ -21,7 +22,11 @@ export type HitsoundPreset =
   | 'crisp-click'
   | 'warm-wood'
   | 'mechanical'
-  | 'synth-tick';
+  | 'synth-tick'
+  | 'clean-silent'
+  | 'seoul-soft'
+  | 'bubble-pop'
+  | 'feather-click';
 
 export type BackdropKey =
   | 'minimal-slate'
@@ -63,6 +68,13 @@ export interface SkinConfig {
   numberStroke: boolean;
   hitCircleOverlap: number;
   followPointsEnabled: boolean;
+  showSliderEndCircle: boolean;
+  hideKiaiEffects: boolean;
+  hideComboBurst: boolean;
+  hideGekiKatu: boolean;
+  hide300: boolean;
+  muteExtraHitsounds: boolean;
+  cleanHud: boolean;
   backdropKey: BackdropKey;
   customBackdropUrl?: string;
 }
@@ -74,7 +86,7 @@ export interface AssetSlot {
   filename: string;
   sdFilename: string;
   label: string;
-  category: 'gameplay' | 'cursor' | 'numbers' | 'judgments' | 'ranking' | 'audio' | 'background';
+  category: 'gameplay' | 'cursor' | 'numbers' | 'judgments' | 'effects' | 'ranking' | 'audio' | 'background';
   width: number;
   height: number;
   dataUrl: string;
